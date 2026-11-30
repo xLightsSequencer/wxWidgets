@@ -951,6 +951,13 @@ wxOwnerDrawnComboBox::~wxOwnerDrawnComboBox()
 {
     if ( m_popupInterface )
         GetVListBoxComboPopup()->ClearClientDatas();
+
+    // xLights local patch: tear the popup down while this is still a
+    // wxOwnerDrawnComboBox.  Hiding a shown popup moves the focus, and the
+    // list's focus handler measures items through OnMeasureItem() on this
+    // object; by ~wxComboCtrlBase that virtual call lands in a vtable that no
+    // longer has the slot.
+    DestroyPopup();
 }
 
 void wxOwnerDrawnComboBox::DoSetPopupControl(wxComboPopup* popup)
