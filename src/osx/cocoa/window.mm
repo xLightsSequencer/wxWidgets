@@ -4261,7 +4261,42 @@ void wxWidgetCocoaImpl::SetToolTip(wxToolTip* tooltip)
     if ( tooltip )
     {
         wxCFStringRef cf( tooltip->GetTip() );
-        [m_osxView setToolTip: cf.AsNSString()];
+        NSString* tip = cf.AsNSString();
+        NSString* old = [m_osxView toolTip];
+        if ( old != nil && [old isEqualToString:tip] )
+            return;
+        [m_osxView setToolTip: tip];
+
+        // AppKit has a single tooltip per view: after a click, or when the
+        // text changes, it stays hidden until the mouse leaves the view. Send
+        // the tooltip manager's tracking area a fake exit/enter so the new
+        // text is shown while the mouse is still inside (as WebKit does).
+        NSWindow* win = [m_osxView window];
+        if ( win == nil )
+            return;
+        NSPoint winPt = [win mouseLocationOutsideOfEventStream];
+        NSPoint pt = [m_osxView convertPoint:winPt fromView:nil];
+        if ( ![m_osxView mouse:pt inRect:[m_osxView visibleRect]] )
+            return;
+        Class managerClass = NSClassFromString(@"NSToolTipManager");
+        for ( NSTrackingArea* area in [m_osxView trackingAreas] )
+        {
+            id owner = [area owner];
+            if ( managerClass == nil || ![owner isKindOfClass:managerClass] )
+                continue;
+            NSEventType types[] = { NSEventTypeMouseExited, NSEventTypeMouseEntered };
+            for ( NSEventType type : types )
+            {
+                NSEvent* ev = [NSEvent enterExitEventWithType:type location:winPt modifierFlags:0
+                                timestamp:[[NSProcessInfo processInfo] systemUptime]
+                                windowNumber:[win windowNumber] context:nil eventNumber:0
+                                trackingNumber:(NSInteger)area userData:(void*)[area userInfo]];
+                if ( type == NSEventTypeMouseExited )
+                    [owner mouseExited:ev];
+                else
+                    [owner mouseEntered:ev];
+            }
+        }
     }
     else
     {
